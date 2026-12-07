@@ -83,7 +83,7 @@ jobs:
           "proceed=$proceed" | Out-File $env:GITHUB_OUTPUT -Append
           Write-Host "tag=$tag version=$version proceed=$proceed"
 
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: github.event_name == 'workflow_dispatch'
 
       - name: Bump both variants
@@ -233,7 +233,7 @@ jobs:
 
       # Non-immutable actions: pinned to commit SHAs (CodeQL supply-chain
       # hardening — tags can be moved, SHAs cannot).
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Install dependencies
         run: uv sync --extra dev
@@ -324,7 +324,7 @@ jobs:
           Get-Content SHA256SUMS.txt
 
       - name: Publish release (as DRAFT — signed manifest is added before going live)
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           # Explicit: on a workflow_dispatch run github.ref is the branch, not
           # the tag the release belongs to.
