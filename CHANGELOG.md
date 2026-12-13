@@ -7,6 +7,15 @@ This file records *what changed for users*. The behavioural contract both varian
 must satisfy — the invariants a fix establishes — lives in
 [REQUIREMENTS.md](REQUIREMENTS.md); update it alongside any behavioural change.
 
+## Unreleased
+
+A maintenance release: no new features and no change in behaviour, only updated components with their security fixes.
+
+### 🔒 Security / hardening
+
+- **The portable C# version now ships the current .NET runtime (10.0.16, was 10.0.15).** It contains Microsoft's security fixes of 8 December 2026; GitHub rates six of them, which affect the runtime bundled in 2.3.3, as critical or high (remote code execution in the QUIC network stack and in the runtime, and denial of service). The installer version uses the .NET Desktop Runtime installed on your PC instead; keep that up to date through Windows Update or [Microsoft's download page](https://dotnet.microsoft.com/download/dotnet/10.0).
+- **Updated bundled libraries.** C# version: System.Net.Http.WinHttpHandler 11.0.1 (fixes an information-disclosure flaw in the 10.0.15 that 2.3.3 shipped) and Microsoft.Data.Sqlite 11.0.0. Python version: the HTTP library httpx 0.29.0.
+
 ## 2.3.3 — 2026-11-15
 
 A maintenance release: no new features and no change in behaviour, only updated components with their security fixes.
