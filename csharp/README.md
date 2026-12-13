@@ -58,7 +58,10 @@ installer/                 Inno Setup 6 script (per-user installer)
 
 ## Build & test
 
-Requires a .NET 10 SDK.
+Requires a .NET 10 SDK. The repo-root `global.json` keeps `dotnet` on the newest
+installed 10.0.x SDK even when a newer major (e.g. 11.0) is installed too: a newer
+major SDK only knows the net10 runtime patch it shipped with, so it would bundle an
+older runtime into the portable EXE (this broke the first 2.3.4 build).
 
 ```powershell
 dotnet test ClaudeUsageTracker.slnx        # run the test suite
@@ -146,8 +149,8 @@ release as a safety net. `gh workflow run release.yml -f version=X.Y.Z -f dry_ru
 rehearses the bump/CHANGELOG/tag step without pushing or building anything.
 The workflow also fails before the draft is created when the portable EXE does
 not bundle the latest .NET runtime that Microsoft has released
-(`scripts/check_bundled_runtime.py`); if the runner's SDK does not have it yet, re-run
-the failed job later.
+(`scripts/check_bundled_runtime.py`); if the runner's newest 10.0.x SDK does not have it
+yet, re-run the failed job later.
 
 ## License
 
