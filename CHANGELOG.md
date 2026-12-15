@@ -7,6 +7,15 @@ This file records *what changed for users*. The behavioural contract both varian
 must satisfy — the invariants a fix establishes — lives in
 [REQUIREMENTS.md](REQUIREMENTS.md); update it alongside any behavioural change.
 
+## Unreleased
+
+A maintenance release: no new features and no change in behaviour, only updated components with their security fixes.
+
+### 🔒 Security / hardening
+
+- **The Python version is now built with Python 3.14.11 (was 3.14.10).** This security release fixes, among others, flaws in `http.cookiejar` (an unrelated site could delete a stored cookie) and `http.cookies`, in the bundled XML parser libexpat and in the extraction of archives on Windows, and it ships OpenSSL 3.5.10. Before the switch, a real request confirmed that claude.ai still accepts connections made with the new version (see 1.5.1 for why this is checked).
+- **Updated bundled libraries in the C# version:** Microsoft.Data.Sqlite 11.0.1 and Tomlyn 2.11.2.
+
 ## 2.3.4 — 2026-12-13
 
 A maintenance release: no new features and no change in behaviour, only updated components with their security fixes.
