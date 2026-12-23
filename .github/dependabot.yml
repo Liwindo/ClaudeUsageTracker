@@ -27,7 +27,7 @@ updates:
         patterns:
           - "*"
 
-  # Keeps the SHA-pinned actions in ci.yml / release.yml current —
+  # Keeps the actions in every workflow current — for SHA-pinned ones
   # Dependabot bumps the SHA and the version comment together.
   - package-ecosystem: github-actions
     directory: "/"

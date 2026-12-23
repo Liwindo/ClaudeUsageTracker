@@ -1,34 +1,36 @@
 ---
 name: Bug
-about: Create a report to help us improve
+about: Something does not work as expected
 title: ''
 labels: ''
 assignees: ''
 
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+## What happened
 
-**To Reproduce**
-Steps to reproduce the behavior:
+What you saw: the tray icon colour, the widget or the footer message (hovering over it shows the full error), a notification, or the update dialog.
 
-1. Go to '...'
-2. Click on '....'
-3. Scroll down to '....'
-4. See error
+## What you expected
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+## Steps to reproduce
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+1.
+2.
 
-**Desktop (please complete the following information):**
+## Version and environment
 
-- OS: [e.g. Windows 11 24H2]
+- Claude Usage Tracker version and variant: [e.g. 2.3.4, C# installer / C# portable / Python]
+- Windows: [e.g. Windows 11 24H2]
 - Firefox version: [e.g. 150.0.3]
-- Claude Usage Tracker version and variant: [e.g. 2.3.1, C# installer / C# portable / Python]
+- Plan: [Free / Pro / Max]
 
-**Additional context**
-Add any other context about the problem here.
+## Log excerpt
+
+Tray menu → **View log file** opens `app.log`. Paste the lines around the error. Review them first: from log level `INFO` (Python) or `DEBUG` (C#) on, the log contains your organisation UUID, so remove it before posting.
+
+```text
+
+```
+
+## Screenshots or other context
