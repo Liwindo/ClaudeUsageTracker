@@ -1,14 +1,15 @@
 name: CI (C#)
 
 # Path-filtered to the C# variant plus the shared locale source-of-truth
-# check, the docs check and the release-notes cases both suites run.
+# check, the docs check, the release-notes cases both suites run, and the
+# repo-root global.json (it picks the SDK that builds csharp/).
 # python/-only changes run ci.yml instead.
 on:
   push:
     branches: [master]
-    paths: ['csharp/**', 'scripts/export_locales.py', 'scripts/check_docs.py', 'python/tests/fixtures/**', '.github/workflows/ci-csharp.yml']
+    paths: ['csharp/**', 'global.json', 'scripts/export_locales.py', 'scripts/check_docs.py', 'python/tests/fixtures/**', '.github/workflows/ci-csharp.yml']
   pull_request:
-    paths: ['csharp/**', 'scripts/export_locales.py', 'scripts/check_docs.py', 'python/tests/fixtures/**', '.github/workflows/ci-csharp.yml']
+    paths: ['csharp/**', 'global.json', 'scripts/export_locales.py', 'scripts/check_docs.py', 'python/tests/fixtures/**', '.github/workflows/ci-csharp.yml']
 
 permissions:
   contents: read
