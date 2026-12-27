@@ -7,7 +7,7 @@ This file records *what changed for users*. The behavioural contract both varian
 must satisfy — the invariants a fix establishes — lives in
 [REQUIREMENTS.md](REQUIREMENTS.md); update it alongside any behavioural change.
 
-## Unreleased
+## 2.4.0 — 2026-12-27
 
 The tray icon now shows the weekly limit too, the widget forecasts the weekly limit, and the session forecast survives a restart. Plus updated components with their security fixes.
 
