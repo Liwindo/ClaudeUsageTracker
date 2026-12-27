@@ -24,7 +24,13 @@ from PIL import Image, ImageDraw, ImageTk
 
 from . import __version__
 from .config import _config_dir, log_file_path
-from .forecast import NONE as NO_FORECAST, STATE_LASTS, STATE_RUNS_OUT, Forecast
+from .forecast import (
+    NONE as NO_FORECAST,
+    STATE_LASTS,
+    STATE_RUNS_OUT,
+    Forecast,
+    week_forecast,
+)
 from .i18n import tr
 from .models import UsageData, format_countdown
 from .release_notes import ReleaseNotes
@@ -73,11 +79,6 @@ _BAR_H   = 6      # rounded-pill progress bar height
 _DOT_PX  = 14     # status dot canvas size (incl. halo)
 _RADIUS  = 10     # outer window corner radius
 _POS_FILE = _config_dir() / "widget_pos.json"
-
-_WEEKLY_KEYS = [
-    "seven_day", "seven_day_sonnet", "seven_day_opus",
-    "seven_day_omelette", "seven_day_cowork",
-]
 
 # Anthropic's published peak hours: weekdays 05:00–11:00 Pacific Time.
 # Defined in PT so DST shifts (and the asymmetric US-vs-rest-of-world DST
@@ -144,9 +145,11 @@ def _lerp_hex(c1: str, c2: str, t: float) -> str:
 
 
 def _pct_color(pct: int) -> str:
-    if pct >= 85:
+    """Same bands as the tray icon (tray._band_color): orange and red start
+    where claude.ai itself warns (warning 75, critical 90)."""
+    if pct >= 90:
         return _ALERT
-    if pct >= 60:
+    if pct >= 75:
         return _WARN
     if pct >= 40:
         return _YELLOW
@@ -329,8 +332,8 @@ def _div_image(width: int) -> "ImageTk.PhotoImage":
 
 
 def forecast_text(forecast: Forecast) -> tuple[str, str]:
-    """Text (with its " · " lead-in) and colour of the session forecast;
-    empty text when there is nothing to show."""
+    """Text (with its " · " lead-in) and colour of a forecast (session or
+    week); empty text when there is nothing to show."""
     if forecast.state == STATE_RUNS_OUT:
         countdown = format_countdown(forecast.seconds)
         return f" · {tr('widget.forecast.runs_out', countdown=countdown)}", _WARN
@@ -364,12 +367,16 @@ class Widget:
         self._lbl_ver: Optional[tk.Label] = None  # version — hover-revealed
         self._peak_banner: Optional[tk.Label] = None
         self._session_row: Optional[tk.Frame] = None
-        # Session forecast after the session label (R-widget-8): shown in
-        # full or not at all, never clipped.
+        # Forecasts after the session label (R-widget-8) and the weekly label
+        # (R-widget-9): shown in full or not at all, never clipped.
         self._lbl_s_name: Optional[tk.Label] = None
         self._lbl_fc: Optional[tk.Label] = None
         self._forecast_text: str = ""
         self._forecast_fg: str = _DIM
+        self._lbl_w_name: Optional[tk.Label] = None
+        self._lbl_wfc: Optional[tk.Label] = None
+        self._week_forecast_text: str = ""
+        self._week_forecast_fg: str = _DIM
         self._peak_visible: bool = False
         # Height delta added by wrapped content (peak banner and/or a footer
         # status text that wrapped to multiple lines).
@@ -620,8 +627,9 @@ class Widget:
             card, tr("widget.metric.session"), with_forecast=True
         )
         tk.Frame(card, bg=_BG, height=10).pack()
-        self._var_w, self._lbl_w, self._bar_w, _, _, _ = self._metric_row(
-            card, tr("widget.metric.weekly")
+        (self._var_w, self._lbl_w, self._bar_w, _,
+         self._lbl_w_name, self._lbl_wfc) = self._metric_row(
+            card, tr("widget.metric.weekly"), with_forecast=True
         )
 
         # Gradient divider (fades at the edges) — sits in its own 1px tall band
@@ -1121,7 +1129,7 @@ class Widget:
 
         if self._last_data:
             s = self._last_data.session_percent
-            w = self._find_weekly(self._last_data)
+            w = self._last_data.weekly_percent
             if s is not None:
                 self._set_bar(self._bar_s, s, _pct_color(s))
             if w is not None:
@@ -1195,15 +1203,21 @@ class Widget:
         self._last_forecast = forecast
         self._last_error = None
         s = data.session_percent
-        w = self._find_weekly(data)
+        w = data.weekly_percent
 
         self._set_metric(self._var_s, self._lbl_s, self._bar_s, s)
         self._set_metric(self._var_w, self._lbl_w, self._bar_w, w)
         self._set_divider()
-        self._set_forecast(forecast)
+        self._set_forecast(forecast, week_forecast(data))
 
         li = next((li for li in data.limits if li.key == "five_hour"), None)
-        if li is None:
+        blocked = data.exhausted_weekly
+        if blocked is not None:
+            # No message is accepted until the weekly reset, so neither the
+            # session countdown nor "waiting for first message" applies.
+            li = blocked
+            status = tr("widget.status.weekly_reached", countdown=li.reset_countdown)
+        elif li is None:
             status = tr("widget.status.active")
         elif li.resets_in_seconds <= 0:
             # The 5 h window has ended; claude.ai starts a new one only with
@@ -1267,46 +1281,43 @@ class Widget:
                 lbl.configure(fg=color)
             self._set_bar(bar, pct, color)
 
-    def _set_forecast(self, forecast: Forecast) -> None:
-        """Session forecast text after the session label (R-widget-8)."""
+    def _set_forecast(self, forecast: Forecast, week: Forecast = NO_FORECAST) -> None:
+        """Forecast texts after the session label (R-widget-8) and the weekly
+        label (R-widget-9)."""
         self._forecast_text, self._forecast_fg = forecast_text(forecast)
+        self._week_forecast_text, self._week_forecast_fg = forecast_text(week)
         self._fit_forecast()
 
     def _fit_forecast(self) -> None:
-        """Show the forecast only if it fits between the session label and
-        the percent at the current width; a cut-off forecast would misreport
-        the time, so it is hidden instead."""
-        if self._lbl_fc is None or self._lbl_s_name is None or self._lbl_s is None:
+        """Show each forecast only if it fits between its label and the
+        percent at the current width; a cut-off forecast would misreport the
+        time, so it is hidden instead."""
+        self._fit_one(self._lbl_fc, self._lbl_s_name, self._lbl_s,
+                      self._forecast_text, self._forecast_fg)
+        self._fit_one(self._lbl_wfc, self._lbl_w_name, self._lbl_w,
+                      self._week_forecast_text, self._week_forecast_fg)
+
+    def _fit_one(
+        self,
+        lbl_fc: Optional[tk.Label],
+        lbl_name: Optional[tk.Label],
+        lbl_pct: Optional[tk.Label],
+        text: str,
+        fg: str,
+    ) -> None:
+        if lbl_fc is None or lbl_name is None or lbl_pct is None:
             return
-        text = self._forecast_text
         if text:
             width = self._root.winfo_width() if self._root else 0
             if width <= 1:
                 width = self._base_w
             room = (width - 2 * _CARD_PADX
-                    - self._lbl_s_name.winfo_reqwidth() - self._lbl_s.winfo_reqwidth())
+                    - lbl_name.winfo_reqwidth() - lbl_pct.winfo_reqwidth())
             if tkfont.Font(root=self._root, font=_FONT_LBL).measure(text) > room:
                 text = ""
-        self._lbl_fc.configure(text=text, fg=self._forecast_fg)
+        lbl_fc.configure(text=text, fg=fg)
 
     # ── Helpers ───────────────────────────────────────────────────────────────
-
-    @staticmethod
-    def _find_weekly(data: UsageData) -> Optional[int]:
-        """Worst-case weekly utilization across all known weekly buckets.
-
-        On Max plans the API exposes multiple model-specific weekly buckets
-        (e.g. seven_day_opus + seven_day_sonnet). Returning just the first one
-        could under-report; we surface the most-used bucket instead.
-        """
-        weekly_percents = [
-            li.percent for li in data.limits
-            if li.key in _WEEKLY_KEYS
-        ]
-        if weekly_percents:
-            return max(weekly_percents)
-        non_session = [li.percent for li in data.limits if li.key != "five_hour"]
-        return max(non_session) if non_session else None
 
     def _minimize(self) -> None:
         """Hide the widget — restore via tray icon left-click."""

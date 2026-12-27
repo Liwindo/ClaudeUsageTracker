@@ -50,12 +50,6 @@ public sealed class WidgetWindow : Window
     private const double MinWidgetWidth = 200;
     private const double BarHeight = 6;
 
-    private static readonly string[] WeeklyKeys =
-    [
-        "seven_day", "seven_day_sonnet", "seven_day_opus",
-        "seven_day_omelette", "seven_day_cowork",
-    ];
-
     private readonly Action _onRefresh;
     private readonly Action _onSettings;
     private readonly Action _onQuit;
@@ -63,13 +57,10 @@ public sealed class WidgetWindow : Window
     private TextBlock _versionLabel = null!;
     private TextBlock _peakBanner = null!;
     private TextBlock _sessionPct = null!;
-    // Session forecast after the session label (R-widget-8): shown in full or
-    // not at all, never clipped.
-    private TextBlock _sessionName = null!;
-    private TextBlock _sessionForecast = null!;
-    private FrameworkElement _sessionLabelRow = null!;
-    private string _forecastText = "";
-    private Color _forecastColor = Dim;
+    // Forecasts after the session label (R-widget-8) and the weekly label
+    // (R-widget-9): shown in full or not at all, never clipped.
+    private readonly ForecastSlot _sessionSlot = new();
+    private readonly ForecastSlot _weeklySlot = new();
     private TextBlock _weeklyPct = null!;
     private Border _sessionFill = null!;
     private Border _weeklyFill = null!;
@@ -301,11 +292,11 @@ public sealed class WidgetWindow : Window
         card.Children.Add(_peakBanner);
 
         (var sessionRow, _sessionPct, _sessionTrack, _sessionFill) =
-            BuildMetricRow(I18n.Tr("widget.metric.session"), withForecast: true);
+            BuildMetricRow(I18n.Tr("widget.metric.session"), _sessionSlot);
         card.Children.Add(sessionRow);
         card.Children.Add(new Border { Height = 10 });
         (var weeklyRow, _weeklyPct, _weeklyTrack, _weeklyFill) =
-            BuildMetricRow(I18n.Tr("widget.metric.weekly"));
+            BuildMetricRow(I18n.Tr("widget.metric.weekly"), _weeklySlot);
         card.Children.Add(weeklyRow);
 
         // Divider whose alpha fades to 0 at both ends.
@@ -446,8 +437,20 @@ public sealed class WidgetWindow : Window
         return new ControlTemplate(typeof(Thumb)) { VisualTree = factory };
     }
 
+    /// <summary>One forecast text after a metric label, with what it needs to
+    /// measure its room.</summary>
+    private sealed class ForecastSlot
+    {
+        public TextBlock Name = null!;
+        public TextBlock Text = null!;
+        public TextBlock Pct = null!;
+        public FrameworkElement Row = null!;
+        public string Value = "";
+        public Color Color = Dim;
+    }
+
     private (FrameworkElement Row, TextBlock Pct, Border Track, Border Fill) BuildMetricRow(
-        string label, bool withForecast = false)
+        string label, ForecastSlot? slot = null)
     {
         var row = new StackPanel();
 
@@ -470,11 +473,11 @@ public sealed class WidgetWindow : Window
             Foreground = Solid(Dim),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        if (withForecast)
+        if (slot is not null)
         {
             // The label and the forecast share the room left of the percent
             // (the DockPanel's fill slot), so the percent never gives way.
-            _sessionForecast = new TextBlock
+            var forecast = new TextBlock
             {
                 FontFamily = name.FontFamily,
                 FontSize = name.FontSize,
@@ -483,13 +486,15 @@ public sealed class WidgetWindow : Window
             };
             var host = new StackPanel { Orientation = Orientation.Horizontal, ClipToBounds = true };
             host.Children.Add(name);
-            host.Children.Add(_sessionForecast);
+            host.Children.Add(forecast);
             // The room is the row minus percent and label: the host itself is
             // laid out at least as wide as its text, so it cannot tell.
-            top.SizeChanged += (_, _) => FitForecast();
-            pct.SizeChanged += (_, _) => FitForecast();
-            _sessionName = name;
-            _sessionLabelRow = top;
+            top.SizeChanged += (_, _) => FitForecast(slot);
+            pct.SizeChanged += (_, _) => FitForecast(slot);
+            slot.Name = name;
+            slot.Text = forecast;
+            slot.Pct = pct;
+            slot.Row = top;
             top.Children.Add(host);
         }
         else
@@ -649,11 +654,13 @@ public sealed class WidgetWindow : Window
 
     // ── Colour helpers ───────────────────────────────────────────────────────
 
+    /// <summary>Same bands as the tray icon (<c>TrayIcon.BandColor</c>): orange
+    /// and red start where claude.ai itself warns (warning 75, critical 90).</summary>
     internal static Color PctColor(int pct)
     {
-        if (pct >= 85)
+        if (pct >= 90)
             return Alert;
-        if (pct >= 60)
+        if (pct >= 75)
             return Warn;
         if (pct >= 40)
             return Yellow;
@@ -731,21 +738,30 @@ public sealed class WidgetWindow : Window
 
     // ── State updates (always called on the dispatcher thread) ───────────────
 
-    internal void ApplyData(UsageData data, Forecast forecast)
+    /// <summary><paramref name="week"/> defaults to the forecast computed from
+    /// <paramref name="data"/>; tests pass one to check how it fits.</summary>
+    internal void ApplyData(UsageData data, Forecast forecast, Forecast? week = null)
     {
         _lastData = data;
         _lastForecast = forecast;
         _lastError = null;
         var session = data.SessionPercent;
-        var weekly = FindWeekly(data);
+        var weekly = data.WeeklyPercent;
 
         SetMetric(_sessionPct, _sessionTrack, _sessionFill, session);
         SetMetric(_weeklyPct, _weeklyTrack, _weeklyFill, weekly);
-        SetForecast(forecast);
+        SetForecast(forecast, week ?? WeekForecast.FromData(data));
 
         var li = data.Limits.FirstOrDefault(l => l.Key == "five_hour");
         string status;
-        if (li is null)
+        if (data.ExhaustedWeekly is { } blocked)
+        {
+            // No message is accepted until the weekly reset, so neither the
+            // session countdown nor "waiting for first message" applies.
+            li = blocked;
+            status = I18n.Tr("widget.status.weekly_reached", ("countdown", li.ResetCountdown));
+        }
+        else if (li is null)
         {
             status = I18n.Tr("widget.status.active");
         }
@@ -770,7 +786,7 @@ public sealed class WidgetWindow : Window
         _lastError = message;
         SetMetric(_sessionPct, _sessionTrack, _sessionFill, null);
         SetMetric(_weeklyPct, _weeklyTrack, _weeklyFill, null);
-        SetForecast(Forecast.NoForecast);
+        SetForecast(Forecast.NoForecast, Forecast.NoForecast);
 
         _footerText.Text = I18n.Tr(ClassifyErrorKey(message));
         _footerText.ToolTip = message + "\n\n" + I18n.Tr("widget.tooltip.log", ("path", AppPaths.LogFilePath));
@@ -797,8 +813,8 @@ public sealed class WidgetWindow : Window
         return "widget.error.generic";
     }
 
-    /// <summary>Text (with its " · " lead-in) and colour of the session
-    /// forecast; empty text when there is nothing to show.</summary>
+    /// <summary>Text (with its " · " lead-in) and colour of a forecast
+    /// (session or week); empty text when there is nothing to show.</summary>
     internal static (string Text, Color Color) ForecastText(Forecast forecast) => forecast.State switch
     {
         ForecastState.RunsOut => (" · " + I18n.Tr("widget.forecast.runs_out",
@@ -807,26 +823,28 @@ public sealed class WidgetWindow : Window
         _ => ("", Dim),
     };
 
-    private void SetForecast(Forecast forecast)
+    private void SetForecast(Forecast session, Forecast week)
     {
-        (_forecastText, _forecastColor) = ForecastText(forecast);
-        FitForecast();
+        (_sessionSlot.Value, _sessionSlot.Color) = ForecastText(session);
+        (_weeklySlot.Value, _weeklySlot.Color) = ForecastText(week);
+        FitForecast(_sessionSlot);
+        FitForecast(_weeklySlot);
     }
 
-    /// <summary>Show the forecast only if it fits between the session label
-    /// and the percent; a cut-off forecast would misreport the time, so it is
-    /// hidden instead. Re-run whenever that room changes (row or percent SizeChanged).</summary>
-    private void FitForecast()
+    /// <summary>Show a forecast only if it fits between its label and the
+    /// percent; a cut-off forecast would misreport the time, so it is hidden
+    /// instead. Re-run whenever that room changes (row or percent SizeChanged).</summary>
+    private static void FitForecast(ForecastSlot slot)
     {
-        var text = _forecastText;
+        var text = slot.Value;
         if (text.Length > 0)
         {
-            var room = _sessionLabelRow.ActualWidth - _sessionPct.ActualWidth - _sessionName.ActualWidth;
-            if (TextWidth(_sessionForecast, text) > room)
+            var room = slot.Row.ActualWidth - slot.Pct.ActualWidth - slot.Name.ActualWidth;
+            if (TextWidth(slot.Text, text) > room)
                 text = "";
         }
-        _sessionForecast.Text = text;
-        _sessionForecast.Foreground = Solid(_forecastColor);
+        slot.Text.Text = text;
+        slot.Text.Foreground = Solid(slot.Color);
     }
 
     internal static double TextWidth(TextBlock style, string text) => new FormattedText(
@@ -836,8 +854,11 @@ public sealed class WidgetWindow : Window
         .WidthIncludingTrailingWhitespace;
 
     // Test accessors.
-    internal string ShownForecast => _sessionForecast.Text;
-    internal Color ShownForecastColor => ((SolidColorBrush)_sessionForecast.Foreground).Color;
+    internal string ShownForecast => _sessionSlot.Text.Text;
+    internal Color ShownForecastColor => ((SolidColorBrush)_sessionSlot.Text.Foreground).Color;
+    internal string ShownWeekForecast => _weeklySlot.Text.Text;
+    internal string ShownFooter => _footerText.Text;
+    internal Color ShownWeekForecastColor => ((SolidColorBrush)_weeklySlot.Text.Foreground).Color;
     internal static Color WarnColor => Warn;
 
     private void SetMetric(TextBlock pctLabel, Border track, Border fill, int? pct)
@@ -897,18 +918,6 @@ public sealed class WidgetWindow : Window
     {
         _dotGlow.Fill = Glow(color);
         _dotCore.Fill = Solid(color);
-    }
-
-    /// <summary>Worst-case weekly utilization across all known weekly buckets.
-    /// On Max plans the API exposes multiple model-specific weekly buckets;
-    /// returning just the first could under-report.</summary>
-    internal static int? FindWeekly(UsageData data)
-    {
-        var weekly = data.Limits.Where(li => WeeklyKeys.Contains(li.Key)).Select(li => li.Percent).ToList();
-        if (weekly.Count > 0)
-            return weekly.Max();
-        var nonSession = data.Limits.Where(li => li.Key != "five_hour").Select(li => li.Percent).ToList();
-        return nonSession.Count > 0 ? nonSession.Max() : null;
     }
 
     private void Minimize()

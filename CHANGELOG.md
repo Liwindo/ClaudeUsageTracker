@@ -9,12 +9,23 @@ must satisfy — the invariants a fix establishes — lives in
 
 ## Unreleased
 
-A maintenance release: no new features and no change in behaviour, only updated components with their security fixes.
+The tray icon now shows the weekly limit too, the widget forecasts the weekly limit, and the session forecast survives a restart. Plus updated components with their security fixes.
+
+### ✨ New features
+
+- **The tray icon shows both limits.** Its outer ring fills up clockwise from the top with your weekly usage, with the grey rest showing what is left. Its centre shows your session usage. Both use the same colours as the widget's two bars. Before, the icon followed only the session limit and stayed green even when the weekly limit was used up. When the weekly limit is used up, the ring is full and the centre turns red as well.
+- **Forecast for the weekly limit.** Behind the weekly label the widget now shows whether the weekly limit lasts until it resets, or when you would hit it at your average pace since the week started. It appears from the second day of the week on.
+- **The session forecast survives a restart.** After restarting the app or the PC it is back right away instead of after 10 minutes, as long as its data is less than 30 minutes old.
+
+### 💄 UI
+
+- **Colours follow claude.ai's own warnings:** orange from 75% (was 60%) and red from 90% (was 85%), in the tray icon and in the widget's bars. Yellow still starts at 40%.
+- **While the weekly limit is used up**, the widget's footer counts down to the weekly reset (*"Weekly limit reached · reset 2d 4h"*) instead of showing the session countdown or *"Waiting for first message"*, and the session forecast is hidden: claude.ai accepts no message until then.
 
 ### 🔒 Security / hardening
 
 - **The Python version is now built with Python 3.14.11 (was 3.14.10).** This security release fixes, among others, flaws in `http.cookiejar` (an unrelated site could delete a stored cookie) and `http.cookies`, in the bundled XML parser libexpat and in the extraction of archives on Windows, and it ships OpenSSL 3.5.10. Before the switch, a real request confirmed that claude.ai still accepts connections made with the new version (see 1.5.1 for why this is checked).
-- **Updated bundled libraries in the C# version:** Microsoft.Data.Sqlite 11.0.1 and Tomlyn 2.11.2.
+- **Updated bundled libraries in the C# version:** Microsoft.Data.Sqlite 11.0.1 and Tomlyn 2.11.6.
 
 ## 2.3.4 — 2026-12-13
 

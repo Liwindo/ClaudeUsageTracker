@@ -7,10 +7,35 @@ All field names mirror the actual /api/organizations/{orgId}/usage response
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from .i18n import tr
+
+
+def _parse_time(raw: Any) -> datetime | None:
+    """ISO-8601 timestamp as an aware datetime (naive = UTC), else None."""
+    if not isinstance(raw, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
+
+
+def _parse_week_start(payload: dict[str, Any]) -> datetime | None:
+    """Start of the all-models weekly window.
+
+    REVERSE-ENGINEERED: ``seven_day_breakdown.window_started_at`` (seen
+    2026-12). The same response also carries ``pace`` and ``indicator``,
+    null so far — probably claude.ai's own forecast; adopt them once a real
+    value has been seen.
+    """
+    breakdown = payload.get("seven_day_breakdown")
+    if not isinstance(breakdown, dict):
+        return None
+    return _parse_time(breakdown.get("window_started_at"))
 
 
 # Anthropic uses internal codenames for some model-specific weekly buckets.
@@ -31,12 +56,27 @@ _CODENAME_LABELS: dict[str, str] = {
     "omelette_promotional": "bucket.opus_promo",
 }
 
+# Buckets that make up the widget's weekly bar and the tray icon's ring.
+# REVERSE-ENGINEERED: same codenames as above.
+_WEEKLY_KEYS = (
+    "seven_day", "seven_day_sonnet", "seven_day_opus",
+    "seven_day_omelette", "seven_day_cowork",
+)
+
+# The weekly limit across all models: at 100 % no session can be used at all
+# (a model-specific weekly bucket only blocks that model).
+_ALL_MODELS_WEEKLY_KEY = "seven_day"
+
 
 def format_countdown(seconds: float) -> str:
-    """Duration as hours + minutes, e.g. '3h 42m'; below an hour '42m'."""
+    """Duration as hours + minutes, e.g. '3h 42m'; below an hour '42m';
+    from a day on days + hours, e.g. '2d 4h' (the weekly reset)."""
     secs = max(0, int(seconds))
     h, remainder = divmod(secs, 3600)
     m = remainder // 60
+    if h >= 24:
+        days, h = divmod(h, 24)
+        return tr("countdown.days_hours", days=days, hours=h)
     if h:
         return tr("countdown.hours_minutes", hours=h, minutes=m)
     return tr("countdown.minutes", minutes=m)
@@ -108,6 +148,8 @@ class UsageData:
     limits: list[LimitInfo] = field(default_factory=list)
     fetched_at: datetime = field(default_factory=lambda: datetime.now(tz=timezone.utc))
     subscription_tier: str = "unknown"
+    # Start of the all-models weekly window, if the response names it.
+    week_started_at: datetime | None = None
 
     @classmethod
     def from_api_response(
@@ -142,7 +184,11 @@ class UsageData:
         _order = list(_CODENAME_LABELS.keys())
         limits.sort(key=lambda li: _order.index(li.key) if li.key in _order else 999)
 
-        return cls(limits=limits, subscription_tier=subscription_tier)
+        return cls(
+            limits=limits,
+            subscription_tier=subscription_tier,
+            week_started_at=_parse_week_start(payload),
+        )
 
     @property
     def highest_percent(self) -> int:
@@ -157,6 +203,46 @@ class UsageData:
         for li in self.limits:
             if li.key == "five_hour":
                 return li.percent
+        return None
+
+    @property
+    def weekly_limit(self) -> LimitInfo | None:
+        """The bucket behind the widget's weekly bar and the tray ring.
+
+        On Max plans the API exposes multiple model-specific weekly buckets
+        (e.g. seven_day_opus + seven_day_sonnet). Returning just the first one
+        could under-report; we surface the most-used bucket instead (the first
+        in display order on a tie). Without any known weekly bucket, the worst
+        non-session bucket stands in.
+        """
+        weekly = [li for li in self.limits if li.key in _WEEKLY_KEYS]
+        if not weekly:
+            weekly = [li for li in self.limits if li.key != "five_hour"]
+        return max(weekly, key=lambda li: li.percent) if weekly else None
+
+    @property
+    def weekly_percent(self) -> int | None:
+        """Worst-case weekly utilization (see ``weekly_limit``)."""
+        li = self.weekly_limit
+        return li.percent if li is not None else None
+
+    def week_start_of(self, li: LimitInfo) -> datetime:
+        """Start of a weekly bucket's window: the start the response names
+        for the all-models week, else seven days before its reset (the weekly
+        reset is a fixed time each week)."""
+        if li.key == _ALL_MODELS_WEEKLY_KEY and self.week_started_at is not None:
+            return self.week_started_at
+        return li.resets_at - timedelta(days=7)
+
+    @property
+    def exhausted_weekly(self) -> LimitInfo | None:
+        """The all-models weekly bucket when it is used up, else None.
+
+        While it is, claude.ai accepts no message at all until its reset, so
+        the session value no longer says anything about what can be done."""
+        for li in self.limits:
+            if li.key == _ALL_MODELS_WEEKLY_KEY and li.percent >= 100:
+                return li
         return None
 
     def tooltip_text(self) -> str:

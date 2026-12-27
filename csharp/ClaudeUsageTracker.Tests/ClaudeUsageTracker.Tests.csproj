@@ -24,10 +24,12 @@
     <ProjectReference Include="..\ClaudeUsageTracker\ClaudeUsageTracker.csproj" />
   </ItemGroup>
 
-  <!-- Release-notes parser cases shared with the Python suite (single source). -->
+  <!-- Cases shared with the Python suite (single source): release-notes parser,
+       session forecast, tray icon colours. -->
   <ItemGroup>
     <None Include="..\..\python\tests\fixtures\release_notes_cases.json" Link="Fixtures\release_notes_cases.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\python\tests\fixtures\forecast_cases.json" Link="Fixtures\forecast_cases.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\python\tests\fixtures\tray_icon_cases.json" Link="Fixtures\tray_icon_cases.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

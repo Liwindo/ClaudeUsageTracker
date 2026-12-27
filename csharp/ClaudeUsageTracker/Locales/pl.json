@@ -89,5 +89,7 @@
   "widget.forecast.runs_out": "limit za {countdown}",
   "tray.menu.release_notes": "Informacje o wersji",
   "update.notes_title": "Informacje o wersji",
-  "update.close": "Zamknij"
+  "update.close": "Zamknij",
+  "countdown.days_hours": "{days} d. {hours} godz.",
+  "widget.status.weekly_reached": "Limit tygodniowy wyczerpany · reset za {countdown}"
 }

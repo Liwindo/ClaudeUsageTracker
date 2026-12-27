@@ -89,5 +89,7 @@
   "widget.forecast.runs_out": "limite tra {countdown}",
   "tray.menu.release_notes": "Note di rilascio",
   "update.notes_title": "Note di rilascio",
-  "update.close": "Chiudi"
+  "update.close": "Chiudi",
+  "countdown.days_hours": "{days} g {hours} h",
+  "widget.status.weekly_reached": "Limite settimanale raggiunto · ripristino tra {countdown}"
 }

@@ -18,5 +18,36 @@
     {"name": "pace uses only the last 30 min", "obs": [[0, 0, 18000], [600, 50, 18000], [2400, 60, 18000]], "expect": {"state": "runs_out", "seconds": 7200}},
     {"name": "gap longer than the window restarts measuring", "obs": [[0, 10, 18000], [600, 20, 18000], [5000, 30, 18000]], "expect": {"state": "none"}},
     {"name": "clock going back restarts measuring", "obs": [[1000, 10, 18000], [1600, 20, 18000], [1500, 21, 18000]], "expect": {"state": "none"}}
+  ],
+  "_week_comment": "R-widget-9: one poll each, [t, percent, window_start, resets_at] in seconds into the weekly estimate.",
+  "week_cases": [
+    {"name": "week under a day gives nothing", "poll": [86399, 30, 0, 604800], "expect": {"state": "none"}},
+    {"name": "week after exactly a day counts", "poll": [86400, 10, 0, 604800], "expect": {"state": "lasts"}},
+    {"name": "week fast pace runs out", "poll": [172800, 60, 0, 604800], "expect": {"state": "runs_out", "seconds": 115200}},
+    {"name": "week without usage lasts", "poll": [172800, 0, 0, 604800], "expect": {"state": "lasts"}},
+    {"name": "week at 100 percent nothing", "poll": [172800, 100, 0, 604800], "expect": {"state": "none"}},
+    {"name": "week already over nothing", "poll": [604800, 50, 0, 604800], "expect": {"state": "none"}},
+    {"name": "week limit exactly at reset lasts", "poll": [302400, 50, 0, 604800], "expect": {"state": "lasts"}},
+    {"name": "week limit just before reset runs out", "poll": [302400, 50, 0, 604801], "expect": {"state": "runs_out", "seconds": 302400}},
+    {"name": "week counts from its own start", "poll": [1259200, 75, 1000000, 1604800], "expect": {"state": "runs_out", "seconds": 86400}}
+  ],
+  "_restore_comment": "R-widget-8 across a restart: restore(state, now) on a fresh forecaster, then feed obs as above; expect is the forecast after the last observation.",
+  "restore_cases": [
+    {"name": "restart keeps young samples", "now": 100000, "state": {"version": 1, "resets_at": 110000, "samples": [[98500, 10], [99000, 15], [99500, 20]]}, "obs": [[100000, 25, 110000]], "expect": {"state": "runs_out", "seconds": 7500}},
+    {"name": "no stored state measures anew", "now": 100000, "state": null, "obs": [[100000, 25, 110000]], "expect": {"state": "none"}},
+    {"name": "newest sample older than the pace window is dropped", "now": 100000, "state": {"version": 1, "resets_at": 110000, "samples": [[97000, 10], [98199, 20]]}, "obs": [[100000, 25, 110000]], "expect": {"state": "none"}},
+    {"name": "newest sample in the future is dropped", "now": 100000, "state": {"version": 1, "resets_at": 110000, "samples": [[99000, 10], [100061, 20]]}, "obs": [[100000, 25, 110000]], "expect": {"state": "none"}},
+    {"name": "window already over is dropped", "now": 100000, "state": {"version": 1, "resets_at": 100000, "samples": [[98500, 10], [99500, 20]]}, "obs": [[100000, 25, 110000]], "expect": {"state": "none"}},
+    {"name": "new window on the first poll drops samples", "now": 100000, "state": {"version": 1, "resets_at": 110000, "samples": [[98500, 10], [99500, 20]]}, "obs": [[100000, 25, 120000]], "expect": {"state": "none"}},
+    {"name": "lower percent on the first poll drops samples", "now": 100000, "state": {"version": 1, "resets_at": 110000, "samples": [[98500, 10], [99500, 40]]}, "obs": [[100000, 5, 110000]], "expect": {"state": "none"}},
+    {"name": "same percent on the first poll keeps samples", "now": 100000, "state": {"version": 1, "resets_at": 110000, "samples": [[98500, 20], [99500, 20]]}, "obs": [[100000, 20, 110000]], "expect": {"state": "lasts"}},
+    {"name": "lower percent is only checked on the first poll", "now": 100000, "state": {"version": 1, "resets_at": 110000, "samples": [[98500, 10], [99500, 20]]}, "obs": [[100000, 25, 110000], [100300, 24, 110000]], "expect": {"state": "lasts"}},
+    {"name": "unknown version is ignored", "now": 100000, "state": {"version": 2, "resets_at": 110000, "samples": [[98500, 10], [99500, 20]]}, "obs": [[100000, 25, 110000]], "expect": {"state": "none"}},
+    {"name": "state that is not an object is ignored", "now": 100000, "state": "garbage", "obs": [[100000, 25, 110000]], "expect": {"state": "none"}},
+    {"name": "malformed sample is ignored", "now": 100000, "state": {"version": 1, "resets_at": 110000, "samples": [[98500, "x"], [99500, 20]]}, "obs": [[100000, 25, 110000]], "expect": {"state": "none"}},
+    {"name": "fractional percent is ignored", "now": 100000, "state": {"version": 1, "resets_at": 110000, "samples": [[98500, 10.5], [99500, 20]]}, "obs": [[100000, 25, 110000]], "expect": {"state": "none"}},
+    {"name": "percent above 100 is ignored", "now": 100000, "state": {"version": 1, "resets_at": 110000, "samples": [[98500, 10], [99500, 101]]}, "obs": [[100000, 25, 110000]], "expect": {"state": "none"}},
+    {"name": "unsorted samples are ignored", "now": 100000, "state": {"version": 1, "resets_at": 110000, "samples": [[99500, 10], [98500, 20]]}, "obs": [[100000, 25, 110000]], "expect": {"state": "none"}},
+    {"name": "empty samples are ignored", "now": 100000, "state": {"version": 1, "resets_at": 110000, "samples": []}, "obs": [[100000, 25, 110000]], "expect": {"state": "none"}}
   ]
 }

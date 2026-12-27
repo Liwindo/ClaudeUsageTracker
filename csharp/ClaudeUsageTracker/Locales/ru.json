@@ -89,5 +89,7 @@
   "widget.forecast.runs_out": "лимит через {countdown}",
   "tray.menu.release_notes": "Примечания к выпуску",
   "update.notes_title": "Примечания к выпуску",
-  "update.close": "Закрыть"
+  "update.close": "Закрыть",
+  "countdown.days_hours": "{days} д {hours} ч",
+  "widget.status.weekly_reached": "Недельный лимит исчерпан · сброс через {countdown}"
 }

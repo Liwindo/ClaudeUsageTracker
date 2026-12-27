@@ -12,8 +12,8 @@ import logging
 import threading
 import time
 
-from .config import Config
-from .forecast import SessionForecaster
+from .config import Config, forecast_file_path
+from .forecast import SessionForecaster, load_state, save_state
 from .models import UsageData
 from .notifications import NotificationManager
 from .poller import Poller
@@ -36,7 +36,12 @@ class App:
     def __init__(self, config: Config) -> None:
         self._config = config
         self._notifier = NotificationManager(config.notification_thresholds)
+        # Session forecast samples survive a restart while they are young
+        # enough to count (R-widget-8); the poller thread saves them.
+        self._forecast_file = forecast_file_path()
         self._forecaster = SessionForecaster()
+        if self._forecaster.restore(load_state(self._forecast_file), time.time()):
+            logger.info("Restored session forecast samples.")
 
         self._widget = Widget(
             on_refresh=self._on_refresh_requested,
@@ -71,6 +76,7 @@ class App:
         self._tray.update(data)
         self._notifier.process(data)
         self._widget.update(data, self._forecaster.observe_data(data))
+        save_state(self._forecast_file, self._forecaster.to_state())
 
     def _on_error(self, message: str) -> None:
         self._tray.set_error(message)

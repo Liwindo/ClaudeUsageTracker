@@ -19,61 +19,29 @@ public class TrayAndWidgetLogicTests
     }
 
     [Fact]
-    public void SessionColorBands()
+    public void BandColorBands()
     {
-        Assert.Equal("grey", TrayIcon.SessionColor(null));
-        Assert.Equal("green", TrayIcon.SessionColor(0));
-        Assert.Equal("green", TrayIcon.SessionColor(39));
-        Assert.Equal("yellow", TrayIcon.SessionColor(40));
-        Assert.Equal("orange", TrayIcon.SessionColor(60));
-        Assert.Equal("red", TrayIcon.SessionColor(85));
-        Assert.Equal("red", TrayIcon.SessionColor(100));
-    }
-
-    private static LimitInfo Li(string key, int percent) => new()
-    {
-        Key = key,
-        Label = key,
-        Percent = percent,
-        ResetsAt = DateTimeOffset.UtcNow,
-    };
-
-    [Fact]
-    public void FindWeeklyPrefersWorstWeeklyBucket()
-    {
-        var data = new UsageData
-        {
-            Limits = [Li("five_hour", 99), Li("seven_day_opus", 40), Li("seven_day_sonnet", 70)],
-        };
-        Assert.Equal(70, WidgetWindow.FindWeekly(data));
+        Assert.Equal("grey", TrayIcon.BandColor(null));
+        Assert.Equal("green", TrayIcon.BandColor(0));
+        Assert.Equal("green", TrayIcon.BandColor(39));
+        Assert.Equal("yellow", TrayIcon.BandColor(40));
+        Assert.Equal("yellow", TrayIcon.BandColor(74));
+        Assert.Equal("orange", TrayIcon.BandColor(75));
+        Assert.Equal("orange", TrayIcon.BandColor(89));
+        Assert.Equal("red", TrayIcon.BandColor(90));
+        Assert.Equal("red", TrayIcon.BandColor(100));
     }
 
     [Fact]
-    public void FindWeeklyFallsBackToNonSessionBuckets()
-    {
-        var data = new UsageData { Limits = [Li("five_hour", 99), Li("mystery_bucket", 12)] };
-        Assert.Equal(12, WidgetWindow.FindWeekly(data));
-        Assert.Null(WidgetWindow.FindWeekly(new UsageData { Limits = [Li("five_hour", 99)] }));
-    }
-
-    [Fact]
-    public void DisplayPercentPrefersSessionThenWorstBucket()
-    {
-        var withSession = new UsageData { Limits = [Li("five_hour", 30), Li("seven_day", 80)] };
-        Assert.Equal(30, TrayIcon.DisplayPercent(withSession));
-        var noSession = new UsageData { Limits = [Li("seven_day", 80), Li("seven_day_opus", 12)] };
-        Assert.Equal(80, TrayIcon.DisplayPercent(noSession));
-        Assert.Null(TrayIcon.DisplayPercent(new UsageData()));
-    }
-
-    [Fact]
-    public void PctColorBandsMatchSessionColorBands()
+    public void PctColorBandsMatchBandColorBands()
     {
         Assert.Equal("#FF22C55E", WidgetWindow.PctColor(0).ToString());   // green
         Assert.Equal("#FF22C55E", WidgetWindow.PctColor(39).ToString());
         Assert.Equal("#FFEAB308", WidgetWindow.PctColor(40).ToString());  // yellow
-        Assert.Equal("#FFF97316", WidgetWindow.PctColor(60).ToString());  // orange
-        Assert.Equal("#FFEF4444", WidgetWindow.PctColor(85).ToString());  // red
+        Assert.Equal("#FFEAB308", WidgetWindow.PctColor(74).ToString());
+        Assert.Equal("#FFF97316", WidgetWindow.PctColor(75).ToString());  // orange
+        Assert.Equal("#FFF97316", WidgetWindow.PctColor(89).ToString());
+        Assert.Equal("#FFEF4444", WidgetWindow.PctColor(90).ToString());  // red
     }
 
     [Theory]

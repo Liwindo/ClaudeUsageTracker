@@ -1,0 +1,23 @@
+{
+  "_comment": "Shared by test_tray.py and TrayIconTests.cs (R-tray-2). Each case is the [key, percent] buckets of one poll; ring and disc are the expected tray icon colours (ring null = plain circle in the disc colour), fill is how much of the weekly ring is filled in percent (null without a ring; the rest is the grey track). Bands: yellow from 40, orange from 75, red from 90.",
+  "cases": [
+    {"name": "no buckets is grey", "limits": [], "ring": null, "disc": "grey", "fill": null},
+    {"name": "both low is all green", "limits": [["five_hour", 10], ["seven_day", 15]], "ring": "green", "disc": "green", "fill": 15},
+    {"name": "fresh week leaves the whole ring as track", "limits": [["five_hour", 5], ["seven_day", 0]], "ring": "green", "disc": "green", "fill": 0},
+    {"name": "busy session, quiet week", "limits": [["five_hour", 80], ["seven_day", 30]], "ring": "green", "disc": "orange", "fill": 30},
+    {"name": "quiet session, week nearly used up", "limits": [["five_hour", 10], ["seven_day", 92]], "ring": "red", "disc": "green", "fill": 92},
+    {"name": "week used up turns the disc red", "limits": [["five_hour", 0], ["seven_day", 100]], "ring": "red", "disc": "red", "fill": 100},
+    {"name": "week above 100 fills the ring once", "limits": [["five_hour", 0], ["seven_day", 130]], "ring": "red", "disc": "red", "fill": 100},
+    {"name": "week at 99 leaves the session colour", "limits": [["five_hour", 0], ["seven_day", 99]], "ring": "red", "disc": "green", "fill": 99},
+    {"name": "session used up keeps the week colour", "limits": [["five_hour", 100], ["seven_day", 40]], "ring": "yellow", "disc": "red", "fill": 40},
+    {"name": "band edges 39 and 40", "limits": [["five_hour", 39], ["seven_day", 40]], "ring": "yellow", "disc": "green", "fill": 40},
+    {"name": "band edges 74 and 75", "limits": [["five_hour", 75], ["seven_day", 74]], "ring": "yellow", "disc": "orange", "fill": 74},
+    {"name": "band edges 89 and 90", "limits": [["five_hour", 89], ["seven_day", 90]], "ring": "red", "disc": "orange", "fill": 90},
+    {"name": "ring takes the worst weekly bucket", "limits": [["five_hour", 5], ["seven_day", 20], ["seven_day_opus", 80]], "ring": "orange", "disc": "green", "fill": 80},
+    {"name": "model-specific weekly at 100 leaves the disc", "limits": [["five_hour", 5], ["seven_day", 20], ["seven_day_opus", 100]], "ring": "red", "disc": "green", "fill": 100},
+    {"name": "unknown bucket stands in for the week", "limits": [["five_hour", 5], ["mystery_bucket", 77]], "ring": "orange", "disc": "green", "fill": 77},
+    {"name": "session only is a plain circle", "limits": [["five_hour", 45]], "ring": null, "disc": "yellow", "fill": null},
+    {"name": "week only is a plain circle", "limits": [["seven_day", 80]], "ring": null, "disc": "orange", "fill": null},
+    {"name": "week only and used up is a plain red circle", "limits": [["seven_day", 100]], "ring": null, "disc": "red", "fill": null}
+  ]
+}

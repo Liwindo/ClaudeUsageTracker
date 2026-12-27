@@ -141,6 +141,73 @@ public class ModelsTests
     }
 
     [Fact]
+    public void WeeklyPercentPrefersWorstWeeklyBucket()
+    {
+        var data = new UsageData
+        {
+            Limits = [Li("five_hour", 99), Li("seven_day_opus", 40), Li("seven_day_sonnet", 70)],
+        };
+        Assert.Equal(70, data.WeeklyPercent);
+    }
+
+    [Fact]
+    public void WeeklyPercentFallsBackToNonSessionBuckets()
+    {
+        Assert.Equal(12, new UsageData { Limits = [Li("five_hour", 99), Li("mystery_bucket", 12)] }.WeeklyPercent);
+        Assert.Null(new UsageData { Limits = [Li("five_hour", 99)] }.WeeklyPercent);
+        Assert.Null(new UsageData().WeeklyPercent);
+    }
+
+    [Fact]
+    public void WeeklyLimitTiesGoToDisplayOrder()
+    {
+        var first = Li("seven_day", 50);
+        var second = Li("seven_day_opus", 50);
+        Assert.Same(first, new UsageData { Limits = [Li("five_hour", 1), first, second] }.WeeklyLimit);
+    }
+
+    [Fact]
+    public void WeekStartIsParsedFromTheBreakdown()
+    {
+        var data = UsageData.FromApiResponse(Json("""
+            {
+              "seven_day": {"utilization": 10, "resets_at": "2026-12-27T09:00:00+00:00"},
+              "seven_day_breakdown": {"window_started_at": "2026-12-20T09:00:00Z", "rows": []}
+            }
+            """));
+        Assert.Equal(new DateTimeOffset(2026, 12, 20, 9, 0, 0, TimeSpan.Zero), data.WeekStartedAt);
+        // The breakdown has no utilization: it must not become a bucket.
+        Assert.Equal(["seven_day"], data.Limits.Select(x => x.Key).ToArray());
+    }
+
+    [Fact]
+    public void WeekStartMissingOrBrokenIsNull()
+    {
+        Assert.Null(UsageData.FromApiResponse(Json("{}")).WeekStartedAt);
+        Assert.Null(UsageData.FromApiResponse(Json("""{"seven_day_breakdown": {"window_started_at": "soon"}}""")).WeekStartedAt);
+    }
+
+    [Fact]
+    public void ExhaustedWeeklyIsOnlyTheAllModelsBucketAt100()
+    {
+        var full = Li("seven_day", 100);
+        Assert.Same(full, new UsageData { Limits = [Li("five_hour", 5), full] }.ExhaustedWeekly);
+        Assert.Null(new UsageData { Limits = [Li("five_hour", 5), Li("seven_day", 99)] }.ExhaustedWeekly);
+        // A model-specific weekly limit only blocks that model.
+        Assert.Null(new UsageData { Limits = [Li("seven_day", 20), Li("seven_day_opus", 100)] }.ExhaustedWeekly);
+    }
+
+    [Theory]
+    [InlineData(42 * 60, "42m")]
+    [InlineData(23 * 3600 + 59 * 60, "23h 59m")]
+    [InlineData(24 * 3600, "1d 0h")]
+    [InlineData(2 * 86400 + 4 * 3600 + 59 * 60, "2d 4h")]
+    public void FormatCountdownSwitchesToDaysFrom24Hours(double seconds, string expected)
+    {
+        Assert.Equal(expected, LimitInfo.FormatCountdown(seconds));
+    }
+
+    [Fact]
     public void ResetCountdownNeverEmpty()
     {
         Assert.False(string.IsNullOrEmpty(Li().ResetCountdown));

@@ -23,6 +23,7 @@ STRINGS: dict[str, str] = {
     "bucket.unknown": "Desconhecido ({key})",
     "countdown.hours_minutes": "{hours} h {minutes} min",
     "countdown.minutes": "{minutes} min",
+    "countdown.days_hours": "{days} d {hours} h",
     "tooltip.no_data": "Sem dados",
 
     # Desktop notifications
@@ -45,6 +46,7 @@ STRINGS: dict[str, str] = {
     "widget.status.active": "ativo",
     "widget.status.reset_in": "reinício em {countdown}",
     "widget.status.waiting_first_message": "Aguardando a primeira mensagem",
+    "widget.status.weekly_reached": "Limite semanal atingido · reinício em {countdown}",
     "widget.menu.refresh": "Atualizar",
     "widget.menu.quit": "Sair",
     "widget.peak_banner": "⚠ Horário de pico ({start} – {end}) – limite de tokens reduzido",
