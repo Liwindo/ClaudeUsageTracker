@@ -1,6 +1,6 @@
 # Claude Usage Tracker — Python variant
 
-![Python](https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white)
+![Python 3.14](../docs/badges/python.svg)
 
 <p align="center">
   <img src="../docs/screenshot.png" alt="Claude Usage Tracker widget showing the claude.ai session and weekly usage limits" width="300">

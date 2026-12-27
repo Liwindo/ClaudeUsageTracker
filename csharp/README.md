@@ -1,6 +1,6 @@
 # Claude Usage Tracker — C# variant
 
-![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
+![.NET 10](../docs/badges/dotnet.svg)
 
 C#/.NET 10 port of the tracker: a Windows tray tool that monitors your claude.ai usage limits via your Firefox session cookies and claude.ai's internal (reverse-engineered) endpoints. Not affiliated with Anthropic.
 
