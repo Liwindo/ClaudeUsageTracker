@@ -26,11 +26,11 @@ ClaudeUsageTracker/        WPF app (net10.0-windows, UI entirely in code — no 
 ├─ AppPaths.cs             Own data folders (%APPDATA%\claude-usage-tracker-cs, update staging)
 ├─ Log.cs                  Thread-safe file logger with size-based rotation
 ├─ Models.cs               Usage-response data models (REVERSE-ENGINEERED schema)
-├─ SessionForecast.cs      Session forecast: does the 5-hour limit last until the reset?
+├─ SessionForecast.cs      Session and weekly forecasts: does the limit last until the reset?
 ├─ WidgetWindow.cs         Always-on-top widget
 ├─ WidgetGeometry.cs       Pure bottom-anchor geometry of the widget (unit-tested)
 ├─ SettingsWindow.cs       Settings dialog (an editor over config.toml)
-├─ TrayIcon.cs             WinForms NotifyIcon (colour circle, menu, clickable toasts)
+├─ TrayIcon.cs             WinForms NotifyIcon (weekly progress ring + session disc, menu, clickable toasts)
 ├─ Poller.cs               Background thread, 30 s interval, 429 backoff, offline skip
 ├─ ClaudeClient.cs         HTTP client (WinHttpHandler — see below), tier cache
 ├─ FirefoxCookies.cs       profiles.ini + cookies.sqlite (read-only)
@@ -88,7 +88,7 @@ The installer's runtime detection checks the **filesystem** (`%ProgramFiles%\dot
 ## Notes for contributors
 
 - **WinHttpHandler is mandatory.** Cloudflare fingerprints the TLS ClientHello: .NET's `SocketsHttpHandler` gets a 403 "Just a moment" challenge on *every* claude.ai request (regardless of headers or HTTP version); the native WinHTTP stack passes. Verified empirically 2026-07. Do not switch back without re-testing.
-- **Own data locations:** `%APPDATA%\claude-usage-tracker-cs\` (config.toml, app.log, widget_pos.json), its own single-instance mutex, its own autostart registry value, and its own EXE name — this is what makes side-by-side operation with the Python variant safe.
+- **Own data locations:** `%APPDATA%\claude-usage-tracker-cs\` (config.toml, app.log, widget_pos.json, forecast.json), its own single-instance mutex, its own autostart registry value, and its own EXE name — this is what makes side-by-side operation with the Python variant safe.
 - **Translations are not edited here.** `Locales/*.json` carries every string the Python variant also has, exported via `scripts/export_locales.py` (repo root); CI fails on drift. Only C#-only strings (settings dialog, toast hint) are maintained directly in the JSONs — add them to `en.json` first, then to the other eight catalogs (a test enforces key and placeholder parity).
 - Notifications use clickable NotifyIcon balloon tips (click → claude.ai). Real toast buttons were deliberately left out: they require an AppUserModelID/shortcut identity that can fail silently, while the clickable notification delivers the core benefit reliably.
 - RAM optimisations: software rendering (no D3D for a 256-px widget), `System.GC.ConserveMemory=6`, periodic working-set trimming, EcoQoS.

@@ -1,4 +1,4 @@
-// System tray icon with colour-coded circle based on session usage.
+// System tray icon: weekly progress ring around a session disc, both colour-coded.
 //
 // Uses a WinForms NotifyIcon hosted on the WPF UI thread (the WPF dispatcher
 // pumps Windows messages, which is all NotifyIcon needs). All public members
@@ -29,6 +29,14 @@ public sealed class TrayIcon : IDisposable
         ["red"] = ColorTranslator.FromHtml("#ef4444"),
         ["grey"] = ColorTranslator.FromHtml("#6b7280"),
     };
+
+    // The unused rest of the weekly ring. Darker than "grey" (no data), so a
+    // nearly empty week does not read as an error.
+    private static readonly Color TrackColor = ColorTranslator.FromHtml("#4b5563");
+
+    // The ring's fill gives up to 101 icons per colour pair; each holds a GDI
+    // handle, so the cache is trimmed once it reaches this size.
+    private const int MaxCachedIcons = 32;
 
     private readonly NotifyIcon _icon;
     private readonly Dictionary<string, Icon> _iconCache = [];
@@ -105,38 +113,144 @@ public sealed class TrayIcon : IDisposable
     internal static string ClipTip(string text) =>
         text.Length <= MaxTip ? text : text[..(MaxTip - 1)] + "…";
 
-    internal static string SessionColor(int? percent)
+    /// <summary>Same bands as the widget's bars (<c>WidgetWindow.PctColor</c>).
+    /// Orange and red start where claude.ai itself warns (its usage <c>meter</c>:
+    /// warning 75, critical 90); yellow gives an earlier hint.</summary>
+    internal static string BandColor(int? percent)
     {
         if (percent is null)
             return "grey";
-        if (percent >= 85)
+        if (percent >= 90)
             return "red";
-        if (percent >= 60)
+        if (percent >= 75)
             return "orange";
         if (percent >= 40)
             return "yellow";
         return "green";
     }
 
-    /// <summary>Plain filled circle, cached per colour. Deliberately no percent
-    /// glyph on it — text is unreadable at 16 px tray size (owner decision);
-    /// the exact numbers live in the tooltip and the widget.</summary>
-    private Icon GetCircleIcon(string colorName)
+    /// <summary>(ring, disc) colours for the tray icon (R-tray-2). The ring
+    /// shows the weekly value, the disc the session value — the same values
+    /// and colours as the widget's two bars. <c>Ring</c> is null when there is
+    /// only one value: the icon is then a plain circle in that value's colour.
+    /// Same rules as Python <c>tray._icon_colors</c>; both run the cases in
+    /// python/tests/fixtures/tray_icon_cases.json.</summary>
+    internal static (string? Ring, string Disc) IconColors(UsageData data)
     {
-        var key = colorName;
+        var session = data.SessionPercent;
+        var weekly = data.WeeklyPercent;
+        if (session is null && weekly is null)
+            return (null, "grey");
+        if (session is null)
+            return (null, BandColor(weekly));
+        if (weekly is null)
+            return (null, BandColor(session));
+        // A used-up weekly limit blocks every session: a green disc would
+        // claim there is room to work.
+        var disc = data.ExhaustedWeekly is not null ? "red" : BandColor(session);
+        return (BandColor(weekly), disc);
+    }
+
+    /// <summary>How much of the weekly ring is filled, in percent (0–100), or
+    /// null when the icon has no ring (see <see cref="IconColors"/>). Same rule
+    /// as Python <c>tray._ring_fill</c>; cases in tray_icon_cases.json.</summary>
+    internal static int? RingFill(UsageData data)
+    {
+        if (data.SessionPercent is null || data.WeeklyPercent is not int weekly)
+            return null;
+        return Math.Clamp(weekly, 0, 100);
+    }
+
+    /// <summary>Session disc inside a weekly ring (or a plain circle when
+    /// <paramref name="ringColor"/> is null) on a transparent background.
+    /// Proportions of a 16 px tray icon, scaled to <see cref="IconSize"/>:
+    /// 0.5 px margin, a 2 px ring, a 1 px transparent gap that keeps the two
+    /// colours apart, the disc in the middle. Deliberately no percent glyph —
+    /// text is unreadable at 16 px tray size (owner decision); the exact
+    /// numbers live in the tooltip and the widget.
+    /// The ring is a progress ring: <paramref name="fill"/> percent of it,
+    /// clockwise from 12 o'clock, in <paramref name="ringColor"/>, the rest in
+    /// the darker track grey, so it shows roughly how much of the week is left
+    /// (owner's choice of 2026-12-27 after side-by-side tray tests; a green
+    /// rest lost the used part below 40 %, where it is green too).</summary>
+    internal static Bitmap RenderCircle(string? ringColor, string discColor, int fill = 100)
+    {
+        const float size = IconSize;
+        const float margin = size / 32f;
+        // Ring width: owner's choice of 2026-12-26 after three widths were
+        // compared side by side in the real tray (125 % scaling = 20 px icon;
+        // margin and gap unchanged). Same values in Python tray.py.
+        //   0.125 of the icon: 2.5 px ring, disc ~11 px  <- kept
+        //   0.175 of the icon: 3.5 px ring, disc  ~9 px  (medium)
+        //   0.225 of the icon: 4.5 px ring, disc  ~7 px  (too thick: disc barely visible)
+        const float ring = size * 2f / 16f;
+        const float gap = size / 16f;
+
+        var bitmap = new Bitmap(IconSize, IconSize);
+        using var g = Graphics.FromImage(bitmap);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.Clear(Color.Transparent);
+
+        static void Circle(Graphics g, Brush brush, float inset) =>
+            g.FillEllipse(brush, inset, inset, size - 2 * inset, size - 2 * inset);
+
+        using var discBrush = new SolidBrush(Colors.GetValueOrDefault(discColor, Colors["grey"]));
+        if (ringColor is null)
+        {
+            Circle(g, discBrush, margin);
+            return bitmap;
+        }
+
+        var outer = new RectangleF(margin, margin, size - 2 * margin, size - 2 * margin);
+        const float innerInset = margin + ring;
+        var inner = new RectangleF(innerInset, innerInset, size - 2 * innerInset, size - 2 * innerInset);
+        var used = 360f * Math.Clamp(fill, 0, 100) / 100f;
+        // GDI+ angles run clockwise from 3 o'clock: -90 is 12 o'clock. The
+        // used part and the track are two arcs that meet, not one drawn over
+        // the other, so no track colour shows at the used arc's edges.
+        RingSegment(g, outer, inner, Colors.GetValueOrDefault(ringColor, Colors["grey"]), -90f, used);
+        RingSegment(g, outer, inner, TrackColor, -90f + used, 360f - used);
+        Circle(g, discBrush, margin + ring + gap);
+        return bitmap;
+    }
+
+    /// <summary>Fills the part of the ring between <paramref name="outer"/>
+    /// and <paramref name="inner"/> that starts at <paramref name="start"/>
+    /// degrees and spans <paramref name="sweep"/> degrees.</summary>
+    private static void RingSegment(Graphics g, RectangleF outer, RectangleF inner,
+        Color color, float start, float sweep)
+    {
+        if (sweep <= 0f)
+            return;
+        using var brush = new SolidBrush(color);
+        // Alternate fill mode: for the full ring, the inner ellipse cuts a hole
+        // into the outer one.
+        using var path = new GraphicsPath(FillMode.Alternate);
+        if (sweep >= 360f)
+        {
+            path.AddEllipse(outer);
+            path.AddEllipse(inner);
+        }
+        else
+        {
+            path.AddArc(outer, start, sweep);
+            path.AddArc(inner, start + sweep, -sweep);
+            path.CloseFigure();
+        }
+        g.FillPath(brush, path);
+    }
+
+    /// <summary>Tray icon for one (ring, fill, disc) combination, cached.</summary>
+    private Icon GetCircleIcon(string discColor, string? ringColor = null, int fill = 100)
+    {
+        var key = $"{ringColor}|{fill}|{discColor}";
         if (_iconCache.TryGetValue(key, out var cached))
             return cached;
+        if (_iconCache.Count >= MaxCachedIcons)
+            TrimIconCache();
 
-        using var bitmap = new Bitmap(IconSize, IconSize);
-        using (var g = Graphics.FromImage(bitmap))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Color.Transparent);
-            var fill = Colors.GetValueOrDefault(colorName, Colors["grey"]);
-            using var brush = new SolidBrush(fill);
-            const int margin = 1;
-            g.FillEllipse(brush, margin, margin, IconSize - 2 * margin, IconSize - 2 * margin);
-        }
+        using var bitmap = RenderCircle(ringColor, discColor, fill);
         // Icon.FromHandle borrows the GDI handle; clone to own the resource,
         // then release the temporary handle to avoid a leak per colour change.
         var handle = bitmap.GetHicon();
@@ -153,22 +267,27 @@ public sealed class TrayIcon : IDisposable
         }
     }
 
-    public void Show() => _icon.Visible = true;
-
-    /// <summary>Percent driving the icon colour: the session bucket if present,
-    /// otherwise the worst bucket instead of a meaningless grey dot.</summary>
-    internal static int? DisplayPercent(UsageData data)
+    /// <summary>Disposes every cached icon except the one on show: NotifyIcon
+    /// hands that handle to the shell again when Explorer restarts.</summary>
+    private void TrimIconCache()
     {
-        var percent = data.SessionPercent;
-        if (percent is null && data.Limits.Count > 0)
-            percent = data.HighestPercent;
-        return percent;
+        var shown = _icon?.Icon;
+        foreach (var (key, icon) in _iconCache.ToList())
+        {
+            if (ReferenceEquals(icon, shown))
+                continue;
+            icon.Dispose();
+            _iconCache.Remove(key);
+        }
     }
 
-    /// <summary>Refresh icon colour and tooltip from fresh UsageData.</summary>
+    public void Show() => _icon.Visible = true;
+
+    /// <summary>Refresh icon colours and tooltip from fresh UsageData.</summary>
     public void Update(UsageData data)
     {
-        _icon.Icon = GetCircleIcon(SessionColor(DisplayPercent(data)));
+        var (ring, disc) = IconColors(data);
+        _icon.Icon = GetCircleIcon(disc, ring, RingFill(data) ?? 100);
         _icon.Text = ClipTip(data.TooltipText());
     }
 

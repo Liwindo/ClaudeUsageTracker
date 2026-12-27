@@ -12,7 +12,7 @@
   <img src="docs/screenshot.png" alt="Claude Usage Tracker widget showing the claude.ai session and weekly usage limits" width="300">
 </p>
 
-A lightweight Windows system-tray app that tracks your [claude.ai](https://claude.ai) **usage limits** — your **session (5-hour)** and **weekly** rate limits, for Claude Free, Pro, and Max plans — at a glance. These are the same limits your [Claude Code](https://claude.com/product/claude-code) usage counts against, so the tracker shows how much is left for both. A colour-coded tray icon and an optional floating widget update automatically in the background, so you never have to open the usage page or interrupt a conversation to see how much of your limit is left. The interface is available in 9 languages and follows your Windows display language automatically.
+A lightweight Windows system-tray app that tracks your [claude.ai](https://claude.ai) **usage limits** — your **session (5-hour)** and **weekly** rate limits, for Claude Pro, Max, and Ultra plans — at a glance. These are the same limits your [Claude Code](https://claude.com/product/claude-code) usage counts against, so the tracker shows how much is left for both. A colour-coded tray icon and an optional floating widget update automatically in the background, so you never have to open the usage page or interrupt a conversation to see how much of your limit is left. The interface is available in 9 languages and follows your Windows display language automatically.
 
 > **Disclaimer:** This tool uses internal, undocumented claude.ai API endpoints. It may break without notice. This project is not affiliated with or endorsed by Anthropic.
 
@@ -35,7 +35,7 @@ Both variants use separate config folders, so they can run side by side while yo
 
 ## How it works (both variants)
 
-The tool reads your existing claude.ai session cookies directly from Firefox's cookie database — read-only, no file copy, **no passwords, no manual exports, no stored credentials** — and polls claude.ai's internal `/usage` endpoint every 30 seconds (configurable). Firefox does not need to be open while the tool is running. From the last 30 minutes of polls the widget also forecasts whether your session limit lasts until it resets. Once per start it asks the GitHub API whether a newer release exists and, if so, shows what changed since your version (disable with `update_check = false`). **Release notes** in the tray menu shows the notes of every version at any time.
+The tool reads your existing claude.ai session cookies directly from Firefox's cookie database — read-only, no file copy, **no passwords, no manual exports, no stored credentials** — and polls claude.ai's internal `/usage` endpoint every 30 seconds (configurable). Firefox does not need to be open while the tool is running. The tray icon shows both limits at once: its outer ring fills up with the weekly usage, its centre shows the session usage. The widget also forecasts whether each limit lasts until it resets: the session from your pace over the last 30 minutes, the week from your average pace since it started. Once per start it asks the GitHub API whether a newer release exists and, if so, shows what changed since your version (disable with `update_check = false`). **Release notes** in the tray menu shows the notes of every version at any time.
 
 **Why Firefox only?** Since Chrome 127, Chromium browsers encrypt cookies with App-Bound Encryption — only the browser itself can decrypt them, and there is no user-space workaround. Firefox stores cookies unencrypted in SQLite, making it the only reliably supported browser.
 
@@ -43,6 +43,7 @@ The tool reads your existing claude.ai session cookies directly from Firefox's c
 
 - Outbound traffic is limited to HTTPS requests to `claude.ai` (the same ones your browser already makes) and, unless disabled, a single anonymous version lookup to `api.github.com` per app start, plus, only when a newer version exists, one more to the same host for its release notes. Choosing **Check for updates** or **Release notes** in the tray menu makes these requests on demand. No cookies or usage data ever leave your machine; no telemetry.
 - Cookies are read read-only from the Firefox database into memory for each poll and are never written to any other file.
+- The session forecast keeps the polls of the last 30 minutes (times and percentages only) in `forecast.json` in the app data folder, so it survives a restart.
 
 ## Repository layout
 

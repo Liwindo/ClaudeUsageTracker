@@ -2,7 +2,7 @@
 
 | Workflow | Purpose |
 | --- | --- |
-| `ci.yml` | Python variant: lock check, dependency validation, locale, emoji and docs checks, tests; Dependabot automerge |
+| `ci.yml` | Python variant: lock check, dependency validation, locale, emoji and docs checks, byte-compile, tests; on Dependabot PRs also a real EXE build; Dependabot automerge |
 | `ci-csharp.yml` | C# variant: xunit tests, locale and docs checks; Dependabot automerge |
 | `release.yml` | Version bump, CHANGELOG stamp, tag, tests, builds of both variants, .NET runtime check of the portable EXE, draft release |
 | `release-integrity.yml` | Re-verifies the signed update manifest on publish and daily |

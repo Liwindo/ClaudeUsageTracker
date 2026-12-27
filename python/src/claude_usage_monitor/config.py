@@ -33,6 +33,11 @@ def log_file_path() -> Path:
     return _config_dir() / "app.log"
 
 
+def forecast_file_path() -> Path:
+    """Session forecast samples, kept across restarts (R-widget-8)."""
+    return _config_dir() / "forecast.json"
+
+
 @dataclass
 class Config:
     poll_interval_seconds: int = 30

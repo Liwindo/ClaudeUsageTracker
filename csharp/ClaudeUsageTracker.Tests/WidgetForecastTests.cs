@@ -131,4 +131,89 @@ public class WidgetForecastTests
         w.UpdateLayout();
         Assert.Equal("", w.ShownForecast);
     });
+
+    // ── Weekly forecast after the weekly label (R-widget-9) ─────────────────
+
+    // The longest countdown a weekly runs-out forecast can show: it needs a
+    // full day of the week, so less than six days remain.
+    private static readonly Forecast WeekLongest = new(ForecastState.RunsOut, 5 * 86400 + 23 * 3600);
+
+    private static UsageData WeekData(int percent, double daysIn)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var start = now.AddDays(-daysIn);
+        return new UsageData
+        {
+            FetchedAt = now,
+            WeekStartedAt = start,
+            Limits =
+            [
+                new LimitInfo { Key = "five_hour", Label = "s", Percent = 10, ResetsAt = now.AddHours(3) },
+                new LimitInfo { Key = "seven_day", Label = "w", Percent = percent, ResetsAt = start.AddDays(7) },
+            ],
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(LanguagesAndForecasts))]
+    public void LongestWeekForecastFitsTheDefaultWidth(string language, string kind) => OnSta(language, w =>
+    {
+        var week = kind == "runs_out" ? WeekLongest : Lasts;
+        w.ApplyData(WeekData(99, 3), Forecast.NoForecast, week);
+        w.UpdateLayout();
+        Assert.False(string.IsNullOrEmpty(w.ShownWeekForecast),
+            $"{language}: '{WidgetWindow.ForecastText(week).Text}' does not fit");
+    });
+
+    [Fact]
+    public void WeekForecastComesFromTheData() => OnSta("en", w =>
+    {
+        w.ApplyData(WeekData(60, 2), Forecast.NoForecast);
+        w.UpdateLayout();
+        Assert.Equal(" · limit in 1d 8h", w.ShownWeekForecast);
+        Assert.Equal(WidgetWindow.WarnColor, w.ShownWeekForecastColor);
+    });
+
+    [Fact]
+    public void WeekForecastWaitsForAFullDay() => OnSta("en", w =>
+    {
+        w.ApplyData(WeekData(30, 0.5), Forecast.NoForecast);
+        w.UpdateLayout();
+        Assert.Equal("", w.ShownWeekForecast);
+    });
+
+    // ── Footer while the week is used up (R-widget-5) ───────────────────────
+
+    [Fact]
+    public void WeekUsedUpFooterCountsDownToTheWeeklyReset() => OnSta("en", w =>
+    {
+        Apply(w, 40, Forecast.NoForecast);   // seven_day at 100 %, resets in 3 days
+        Assert.StartsWith("Weekly limit reached · reset 2d 23h", w.ShownFooter);
+        Assert.Equal("", w.ShownWeekForecast); // no weekly forecast at 100 %
+    });
+
+    [Fact]
+    public void WeekUsedUpFooterIgnoresModelSpecificBuckets() => OnSta("en", w =>
+    {
+        var now = DateTimeOffset.UtcNow;
+        w.ApplyData(new UsageData
+        {
+            Limits =
+            [
+                new LimitInfo { Key = "five_hour", Label = "s", Percent = 40, ResetsAt = now.AddHours(2) },
+                new LimitInfo { Key = "seven_day", Label = "w", Percent = 20, ResetsAt = now.AddDays(3) },
+                new LimitInfo { Key = "seven_day_opus", Label = "o", Percent = 100, ResetsAt = now.AddDays(3) },
+            ],
+        }, Forecast.NoForecast);
+        Assert.StartsWith("reset 1h 59m", w.ShownFooter);
+    });
+
+    [Fact]
+    public void ErrorClearsTheWeekForecast() => OnSta("en", w =>
+    {
+        w.ApplyData(WeekData(60, 2), Forecast.NoForecast);
+        w.ApplyError("Network error fetching usage: timeout");
+        w.UpdateLayout();
+        Assert.Equal("", w.ShownWeekForecast);
+    });
 }

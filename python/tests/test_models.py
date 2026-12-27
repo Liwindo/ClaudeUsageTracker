@@ -88,6 +88,59 @@ def test_highest_and_session_percent():
     assert UsageData().session_percent is None
 
 
+def test_weekly_percent_prefers_worst_weekly_bucket():
+    data = UsageData(limits=[
+        li("five_hour", 99), li("seven_day_opus", 40), li("seven_day_sonnet", 70),
+    ])
+    assert data.weekly_percent == 70
+
+
+def test_weekly_percent_falls_back_to_non_session_buckets():
+    assert UsageData(limits=[li("five_hour", 99), li("mystery_bucket", 12)]).weekly_percent == 12
+    assert UsageData(limits=[li("five_hour", 99)]).weekly_percent is None
+    assert UsageData().weekly_percent is None
+
+
+def test_weekly_limit_ties_go_to_display_order():
+    first, second = li("seven_day", 50), li("seven_day_opus", 50)
+    assert UsageData(limits=[li("five_hour", 1), first, second]).weekly_limit is first
+
+
+def test_week_start_is_parsed_from_the_breakdown():
+    payload = {
+        "seven_day": {"utilization": 10, "resets_at": "2026-12-27T09:00:00+00:00"},
+        "seven_day_breakdown": {"window_started_at": "2026-12-20T09:00:00Z", "rows": []},
+    }
+    data = UsageData.from_api_response(payload)
+    assert data.week_started_at == datetime(2026, 12, 20, 9, 0, tzinfo=timezone.utc)
+    # The breakdown has no utilization: it must not become a bucket.
+    assert [x.key for x in data.limits] == ["seven_day"]
+
+
+def test_week_start_missing_or_broken_is_none():
+    assert UsageData.from_api_response({}).week_started_at is None
+    assert UsageData.from_api_response(
+        {"seven_day_breakdown": {"window_started_at": "soon"}}
+    ).week_started_at is None
+
+
+def test_exhausted_weekly_is_only_the_all_models_bucket_at_100():
+    full = li("seven_day", 100)
+    assert UsageData(limits=[li("five_hour", 5), full]).exhausted_weekly is full
+    assert UsageData(limits=[li("five_hour", 5), li("seven_day", 99)]).exhausted_weekly is None
+    # A model-specific weekly limit only blocks that model.
+    assert UsageData(limits=[li("seven_day", 20), li("seven_day_opus", 100)]).exhausted_weekly is None
+
+
+def test_format_countdown_switches_to_days_from_24_hours():
+    from claude_usage_monitor.models import format_countdown
+
+    assert format_countdown(42 * 60) == "42m"
+    assert format_countdown(23 * 3600 + 59 * 60) == "23h 59m"
+    assert format_countdown(24 * 3600) == "1d 0h"
+    assert format_countdown(2 * 86400 + 4 * 3600 + 59 * 60) == "2d 4h"
+
+
 def test_reset_countdown_format():
     info = li()
     assert info.reset_countdown  # never empty, never raises

@@ -38,6 +38,11 @@ public sealed class AppOrchestrator
             onQuit: Quit);
         _notifier = new NotificationManager(config.NotificationThresholds, _tray.ShowToast);
         _poller = new Poller(config, OnData, OnError);
+        // Session forecast samples survive a restart while they are young
+        // enough to count (R-widget-8); the poller thread saves them.
+        if (_forecaster.Restore(SessionForecaster.LoadState(AppPaths.ForecastFilePath),
+                WeekForecast.Unix(DateTimeOffset.UtcNow)))
+            Log.Info("forecast", "Restored session forecast samples.");
     }
 
     /// <summary>Start everything. Blocks until the user quits.</summary>
@@ -82,6 +87,7 @@ public sealed class AppOrchestrator
             _notifier.Process(data);
         });
         _widget.UpdateData(data, _forecaster.Observe(data));
+        SessionForecaster.SaveState(AppPaths.ForecastFilePath, _forecaster.ToState());
     }
 
     private void OnError(string message)

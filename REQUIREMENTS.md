@@ -151,7 +151,13 @@ variant's head will be lost again.
   clamp on restore (Py).*
 - **R-widget-5** — When the 5-hour window has ended and the next hasn't begun,
   the footer MUST read "waiting for first message" (localized), not a countdown
-  — a new session starts only with the first message. *Origin: 1.5.2.*
+  — a new session starts only with the first message. *Origin: 1.5.2.* While the
+  weekly limit for all models (`seven_day`) is at 100 %, the footer MUST instead
+  read "Weekly limit reached · reset <countdown>" with the time to the weekly
+  reset (days + hours from 24 h on) and its dot follows that reset: no message
+  is accepted then, so neither the session countdown nor "waiting for first
+  message" applies. A model-specific weekly bucket at 100 % does not count.
+  *Verified by: `test_week_used_up_footer*` (Py) / `WeekUsedUpFooter*` (C#).*
 - **R-widget-6** — The peak-hour banner MUST show only inside Anthropic's peak
   window (weekdays 05:00–11:00 Pacific Time), converted to the OS's local zone.
   *Origin: 1.2.0. Verified by: `PeakHourWindowLocal` tests.*
@@ -162,15 +168,37 @@ variant's head will be lost again.
   30 min would reach 100 % before `resets_at`, otherwise `" · lasts until reset"`
   (localized). The pace is the rise between the oldest and the newest sample of
   that window and needs at least 10 min of samples; until then, at 100 %, once
-  the window has ended, and after a poll error nothing is shown. Samples of an
-  earlier window MUST NOT count: a `resets_at` that moves by more than 10 min (or
-  a clock that goes back) starts over. It uses only the data every poll already
-  fetches — no extra request. The forecast is shown in full or not at all,
+  the window has ended, after a poll error, and while the weekly limit for all
+  models is at 100 % (the session value is frozen then) nothing is shown.
+  Samples of an earlier window MUST NOT count: a `resets_at` that moves by more
+  than 10 min (or a clock that goes back) starts over. It uses only the data
+  every poll already fetches — no extra request. The forecast is shown in full or not at all,
   never clipped and never pushing the percent aside; at the default width it
-  fits in every language. *Verified by: `forecast_cases.json` run by
+  fits in every language. The samples MUST survive an app or PC restart: they
+  are written after every poll to `forecast.json` in the app's data folder
+  (atomically, times and percentages only, same format in both variants) and
+  restored on start only while the newest sample is at most 30 min old (older
+  ones could never count) and not more than 60 s in the future, and the stored
+  window is not over. On the first live poll a moved `resets_at` or a lower
+  percent than the stored one (usage never falls within a window: another
+  account, or the limits were reset) drops them. A missing or unreadable file
+  just means measuring anew. *Verified by: `forecast_cases.json` (`cases`,
+  `restore_cases`) run by `test_forecast.py` / `SessionForecastTests`; file
+  round-trip tests there; `test_widget_forecast.py` / `WidgetForecastTests` (all
+  languages fit, too narrow hides, error clears); real run with live polls.*
+- **R-widget-9** — The weekly label above the weekly bar MUST carry a forecast
+  in the same form as R-widget-8 (`" · limit in <countdown>"` in the warning
+  colour, or `" · lasts until reset"`), for the bucket the weekly bar shows. The
+  pace is the average since the weekly window started — `seven_day_breakdown.window_started_at`
+  for the all-models week (REVERSE-ENGINEERED), otherwise 7 days before the
+  bucket's `resets_at` (the weekly reset is a fixed time each week) —
+  extrapolated to the reset. It needs a full day of the week (so a night is in
+  the average); before that, at 100 %, once the week is over, and after a poll
+  error nothing is shown. It needs only the current poll, so it is there right
+  after every start. Shown in full or not at all; at the default width it fits
+  in every language. *Verified by: `forecast_cases.json` (`week_cases`) run by
   `test_forecast.py` / `SessionForecastTests`; `test_widget_forecast.py` /
-  `WidgetForecastTests` (all languages fit, too narrow hides, error clears);
-  real run with live polls.*
+  `WidgetForecastTests` (weekly fit, waits a day, error clears).*
 
 ## 6. Tray icon & tooltip
 
@@ -178,8 +206,23 @@ variant's head will be lost again.
   (`NOTIFYICONDATAW.szTip` = 127 usable chars) so a long tooltip can never make a
   poll cycle fail. *Origin: 1.3.0. Verified by: `ClipTip` test (C#) /
   `_clip_tip` (Py).*
-- **R-tray-2** — The tooltip and icon colour MUST reflect the worst-case bucket
-  from the most recent poll.
+- **R-tray-2** — The tray icon MUST show both limits of the most recent poll: an
+  outer ring for the weekly value and an inner disc for the session value,
+  separated by a transparent gap (proportions of a 16 px icon: 2 px ring, 1 px
+  gap). Ring and disc use the same value and colour as the widget's weekly and
+  session bars: green below 40 %, yellow from 40 %, orange from 75 %, red from
+  90 % (orange and red where claude.ai's own usage meter warns). The ring is a
+  progress ring: the weekly percent (clamped to 0–100) of it, clockwise from
+  12 o'clock, is drawn in that colour, the rest in a track grey (`#4b5563`,
+  darker than the no-data grey), so the ring also shows roughly how much of
+  the week is left. While the weekly limit for all models (`seven_day`) is at
+  100 % the disc MUST be red as well — no session can be used then. With only
+  one of the two values the icon is a plain circle in that value's colour; no
+  data or a poll error = grey. The tooltip lists every bucket. *Replaces the
+  earlier session-only colour. Verified by: `tray_icon_cases.json` (colours
+  and `fill`) run by `test_tray.py` / `TrayIconTests`; icon pixel tests there
+  (ring, gap, disc, fill at 0/25/50/100 %); real run in the tray at 125 %
+  scaling (side-by-side test builds, 2026-12-27).*
 
 ## 7. Notifications
 

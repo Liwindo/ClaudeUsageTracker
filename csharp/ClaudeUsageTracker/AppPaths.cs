@@ -28,6 +28,8 @@ public static class AppPaths
     public static string ConfigFilePath => Path.Combine(ConfigDir, "config.toml");
     public static string LogFilePath => Path.Combine(ConfigDir, "app.log");
     public static string WidgetPosFilePath => Path.Combine(ConfigDir, "widget_pos.json");
+    /// <summary>Session forecast samples, kept across restarts (R-widget-8).</summary>
+    public static string ForecastFilePath => Path.Combine(ConfigDir, "forecast.json");
 
     /// <summary>Where a downloaded update installer is staged before it is run.
     /// Deliberately under %LOCALAPPDATA% (this app's own folder), NOT %TEMP%:

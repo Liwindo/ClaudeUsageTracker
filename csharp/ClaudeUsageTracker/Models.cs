@@ -42,12 +42,15 @@ public sealed class LimitInfo
     // first message"); the countdown stays a duration.
     public string ResetCountdown => FormatCountdown(ResetsInSeconds);
 
-    /// <summary>Duration as hours + minutes, e.g. "3h 42m"; below an hour "42m".</summary>
+    /// <summary>Duration as hours + minutes, e.g. "3h 42m"; below an hour "42m";
+    /// from a day on days + hours, e.g. "2d 4h" (the weekly reset).</summary>
     public static string FormatCountdown(double seconds)
     {
         var secs = Math.Max(0L, (long)seconds);
         var hours = secs / 3600;
         var minutes = secs % 3600 / 60;
+        if (hours >= 24)
+            return I18n.Tr("countdown.days_hours", ("days", hours / 24), ("hours", hours % 24));
         if (hours > 0)
             return I18n.Tr("countdown.hours_minutes", ("hours", hours), ("minutes", minutes));
         return I18n.Tr("countdown.minutes", ("minutes", minutes));
@@ -108,9 +111,23 @@ public sealed class LimitInfo
 /// <summary>Parsed snapshot of all claude.ai usage limits.</summary>
 public sealed class UsageData
 {
+    // Buckets that make up the widget's weekly bar and the tray icon's ring.
+    // REVERSE-ENGINEERED: same codenames as LimitInfo.CodenameLabels.
+    private static readonly string[] WeeklyKeys =
+    [
+        "seven_day", "seven_day_sonnet", "seven_day_opus",
+        "seven_day_omelette", "seven_day_cowork",
+    ];
+
+    // The weekly limit across all models: at 100 % no session can be used at
+    // all (a model-specific weekly bucket only blocks that model).
+    private const string AllModelsWeeklyKey = "seven_day";
+
     public List<LimitInfo> Limits { get; init; } = [];
     public DateTimeOffset FetchedAt { get; init; } = DateTimeOffset.UtcNow;
     public string SubscriptionTier { get; init; } = "unknown";
+    /// <summary>Start of the all-models weekly window, if the response names it.</summary>
+    public DateTimeOffset? WeekStartedAt { get; init; }
 
     /// <summary>Parse the raw /usage JSON into a UsageData instance.
     /// A real usage bucket is an object carrying a non-null <c>utilization</c>.
@@ -153,7 +170,30 @@ public sealed class UsageData
             return byOrder != 0 ? byOrder : string.CompareOrdinal(a.Key, b.Key);
         });
 
-        return new UsageData { Limits = limits, SubscriptionTier = subscriptionTier };
+        return new UsageData
+        {
+            Limits = limits,
+            SubscriptionTier = subscriptionTier,
+            WeekStartedAt = ParseWeekStart(payload),
+        };
+    }
+
+    /// <summary>Start of the all-models weekly window.
+    /// REVERSE-ENGINEERED: <c>seven_day_breakdown.window_started_at</c> (seen
+    /// 2026-12). The same response also carries <c>pace</c> and
+    /// <c>indicator</c>, null so far — probably claude.ai's own forecast; adopt
+    /// them once a real value has been seen.</summary>
+    private static DateTimeOffset? ParseWeekStart(JsonElement payload)
+    {
+        if (payload.ValueKind is JsonValueKind.Object &&
+            payload.TryGetProperty("seven_day_breakdown", out var breakdown) &&
+            breakdown.ValueKind is JsonValueKind.Object &&
+            breakdown.TryGetProperty("window_started_at", out var started) &&
+            started.ValueKind is JsonValueKind.String &&
+            DateTimeOffset.TryParse(started.GetString(), CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal, out var parsed))
+            return parsed;
+        return null;
     }
 
     /// <summary>The worst-case utilization across all active buckets.</summary>
@@ -161,6 +201,42 @@ public sealed class UsageData
 
     /// <summary>Percent for the five-hour session bucket, or null if absent.</summary>
     public int? SessionPercent => Limits.FirstOrDefault(li => li.Key == "five_hour")?.Percent;
+
+    /// <summary>The bucket behind the widget's weekly bar and the tray ring.
+    /// On Max plans the API exposes multiple model-specific weekly buckets
+    /// (e.g. seven_day_opus + seven_day_sonnet); returning just the first one
+    /// could under-report, so the most-used bucket wins (the first in display
+    /// order on a tie). Without any known weekly bucket, the worst non-session
+    /// bucket stands in.</summary>
+    public LimitInfo? WeeklyLimit
+    {
+        get
+        {
+            var weekly = Limits.Where(li => WeeklyKeys.Contains(li.Key)).ToList();
+            if (weekly.Count == 0)
+                weekly = Limits.Where(li => li.Key != "five_hour").ToList();
+            LimitInfo? worst = null;
+            foreach (var li in weekly)
+                if (worst is null || li.Percent > worst.Percent)
+                    worst = li;
+            return worst;
+        }
+    }
+
+    /// <summary>Worst-case weekly utilization (see <see cref="WeeklyLimit"/>).</summary>
+    public int? WeeklyPercent => WeeklyLimit?.Percent;
+
+    /// <summary>Start of a weekly bucket's window: the start the response names
+    /// for the all-models week, else seven days before its reset (the weekly
+    /// reset is a fixed time each week).</summary>
+    public DateTimeOffset WeekStartOf(LimitInfo li) =>
+        li.Key == AllModelsWeeklyKey && WeekStartedAt is { } started ? started : li.ResetsAt.AddDays(-7);
+
+    /// <summary>The all-models weekly bucket when it is used up, else null.
+    /// While it is, claude.ai accepts no message at all until its reset, so
+    /// the session value no longer says anything about what can be done.</summary>
+    public LimitInfo? ExhaustedWeekly =>
+        Limits.FirstOrDefault(li => li.Key == AllModelsWeeklyKey && li.Percent >= 100);
 
     /// <summary>Short one-line tooltip for the tray icon.</summary>
     public string TooltipText()

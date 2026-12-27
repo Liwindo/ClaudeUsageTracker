@@ -1,12 +1,12 @@
 # Claude Usage Tracker — Python variant
 
-![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white)
 
 <p align="center">
   <img src="../docs/screenshot.png" alt="Claude Usage Tracker widget showing the claude.ai session and weekly usage limits" width="300">
 </p>
 
-The original Python/tkinter build of the tracker: a lightweight Windows system-tray app that tracks your [claude.ai](https://claude.ai) **usage limits** — your **session (5-hour)** and **weekly** rate limits, for Claude Free, Pro, and Max plans — at a glance. These are the same limits your [Claude Code](https://claude.com/product/claude-code) usage counts against, so the tracker shows how much is left for both. A colour-coded tray icon and an optional floating widget update automatically in the background. The interface is available in 9 languages and follows your Windows display language automatically.
+The original Python/tkinter build of the tracker: a lightweight Windows system-tray app that tracks your [claude.ai](https://claude.ai) **usage limits** — your **session (5-hour)** and **weekly** rate limits, for Claude Pro, Max, and Ultra plans — at a glance. These are the same limits your [Claude Code](https://claude.com/product/claude-code) usage counts against, so the tracker shows how much is left for both. A colour-coded tray icon and an optional floating widget update automatically in the background. The interface is available in 9 languages and follows your Windows display language automatically.
 
 Not sure which variant you want? See ["Which version is for me?"](../README.md#which-version-is-for-me) in the repository README.
 
@@ -35,23 +35,31 @@ Once per app start it also asks the GitHub API whether a newer release exists; i
 
 - Windows 10/11
 - **Firefox** (Mozilla build), logged in to claude.ai. Forks such as LibreWolf, Floorp, or Waterfox use different `AppData` paths and are not auto-detected — point `firefox_profile_path` at the fork's profile if you want to try them.
-- Python 3.11+ and [uv](https://docs.astral.sh/uv/) *(only if building from source)*
+- [uv](https://docs.astral.sh/uv/) *(only if building from source)*. It downloads the pinned Python itself (`.python-version`, currently 3.14); a Python installed on your PC is not used, because claude.ai's Cloudflare check reacts to the exact Python build.
 
 ## Tray icon & widget
 
-The tray circle reflects your current **session (5-hour)** limit; the widget's progress bars use the same scale:
+The tray icon shows both limits at once: the **outer ring** fills up clockwise from the top with your **weekly** usage (the dark grey rest is what is left), the **centre** shows your **session (5-hour)** usage. Both use the same colours as the widget's two bars:
 
-| Colour | Session usage |
+| Colour | Usage |
 | --- | --- |
 | 🟢 Green | Below 40% |
-| 🟡 Yellow | 40–59% |
-| 🟠 Orange | 60–84% |
-| 🔴 Red | 85%+ |
-| ⚫ Grey | No data / error |
+| 🟡 Yellow | 40–74% |
+| 🟠 Orange | 75–89% |
+| 🔴 Red | 90%+ |
+| ⚫ Grey | Whole icon: no data / error |
+
+Orange and red start where claude.ai itself warns (75% and 90%). When the weekly limit is used up, the ring is full and the centre turns red as well: no session can be used until the weekly reset.
 
 Left-click the tray icon to show or hide the widget; right-click for **Refresh now**, **Check for updates**, **Release notes**, **View log file**, **Open app data folder**, and **Quit**.
 
-The always-on-top widget shows **session %** with a forecast behind the label (*"· lasts until reset"*, or *"· limit in 1h 20m"* in orange when your pace of the last 30 minutes would use up the limit before the reset; nothing during the first 10 minutes of data), **weekly %**, and a **reset countdown** whose dot colour indicates how soon the session limit refreshes (🟢 < 15 min · 🟡 15–30 · 🟠 30–90 · 🔴 > 90). Hover to reveal refresh / minimise / quit buttons, drag anywhere to move, resize via the bottom-right grip — position, size, and minimised state are remembered between sessions. When a poll fails, the footer shows a short message (e.g. *"Session expired — open claude.ai in Firefox"*); hovering over it reveals the full error and the log file path.
+The always-on-top widget shows:
+
+- **Session %** with a forecast behind the label: *"· lasts until reset"*, or *"· limit in 1h 20m"* in orange when your pace of the last 30 minutes would use up the limit before the reset. Nothing is shown during the first 10 minutes of data. The data survives a restart of the app or the PC as long as it is less than 30 minutes old.
+- **Weekly %** with the same kind of forecast, from your average pace since the week started. It appears from the second day of the week on, so that a night is in the average.
+- A **reset countdown** whose dot colour indicates how soon the session limit refreshes (🟢 < 15 min · 🟡 15–30 · 🟠 30–90 · 🔴 > 90). While the weekly limit is used up, the footer reads *"Weekly limit reached · reset 2d 4h"* instead.
+
+Hover to reveal refresh / minimise / quit buttons, drag anywhere to move, resize via the bottom-right grip — position, size, and minimised state are remembered between sessions. When a poll fails, the footer shows a short message (e.g. *"Session expired — open claude.ai in Firefox"*); hovering over it reveals the full error and the log file path.
 
 ## Configuration
 
@@ -133,6 +141,7 @@ CI runs the tests on every push and pull request. Releases are made by CI (the `
 
 - Outbound traffic is limited to HTTPS requests to `claude.ai` (the same ones your browser already makes) and, unless `update_check = false`, a single anonymous version lookup to `api.github.com` per app start, plus, only when a newer version exists, one more to the same host for its release notes. Choosing **Check for updates** or **Release notes** in the tray menu makes these requests on demand. No cookies or usage data ever leave your machine; no telemetry.
 - Cookies are read read-only from the Firefox database into memory for each poll and are never written to any other file.
+- The session forecast keeps the polls of the last 30 minutes (times and percentages only) in `forecast.json` in the app data folder, so it survives a restart.
 
 ## Project structure
 
@@ -144,9 +153,9 @@ src/claude_usage_monitor/
 ├── firefox_cookies.py   Read cookies.sqlite from Firefox (read-only, no copy)
 ├── client.py            httpx calls to claude.ai (⚠ reverse-engineered)
 ├── models.py            UsageData / LimitInfo dataclasses
-├── forecast.py          Session forecast: does the 5-hour limit last until the reset?
+├── forecast.py          Session and weekly forecasts: does the limit last until the reset?
 ├── poller.py            Background polling thread
-├── tray.py              pystray icon + colour logic
+├── tray.py              pystray icon: weekly progress ring around the session disc
 ├── widget.py            Persistent always-on-top tkinter widget
 ├── notifications.py     Desktop notification throttling
 ├── update_check.py      GitHub release check (startup + manual) and release history
